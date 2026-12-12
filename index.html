@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Catatan siklus</title>
   <meta name="claude:search"
-    content="Aplikasi catatan haid dalam bahasa Indonesia. Tab pertama menghitung total durasi haid dari daftar jam dan status Ya atau Tidak. Tab kedua adalah kalkulator siklus yang memperkirakan haid berikutnya, ovulasi, dan masa subur. Mirip aplikasi period tracker atau kalender haid.">
+    content="Aplikasi catatan haid dalam bahasa Indonesia. Catatan jam dibagi per hari (Hari 1 sampai 15), menghitung total jam darah keluar dari daftar waktu dan status Ya atau Tidak, dengan batas 24 jam pertama. Tab kedua adalah kalkulator siklus yang memperkirakan haid berikutnya, ovulasi, dan masa subur. Mirip aplikasi period tracker atau kalender haid.">
   <link rel="stylesheet"
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
   <style>
@@ -154,6 +154,14 @@
       min-width: 0;
     }
 
+    .cardhead {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
     .result {
       background: var(--accent);
       color: var(--accent-fg);
@@ -191,6 +199,46 @@
       color: var(--muted);
     }
 
+    .badge.ok {
+      background: var(--fertile-soft);
+      color: var(--ovu);
+    }
+
+    .badge.no {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .daybar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .daybtn {
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      font: 600 0.85rem var(--font-body);
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .daybtn[aria-selected="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .daybtn.add {
+      color: var(--fg);
+      border-style: dashed;
+    }
+
     .row {
       display: grid;
       grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -220,6 +268,7 @@
 
     input[type=time],
     input[type=date],
+    input[type=datetime-local],
     input[type=number],
     select {
       width: 100%;
@@ -278,10 +327,20 @@
       border-color: var(--accent);
     }
 
+    .btn.warn {
+      color: var(--danger);
+    }
+
     .hint {
       color: var(--muted);
       font-size: 0.85rem;
       margin: 0;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 6px 0;
     }
 
     .fields {
@@ -400,16 +459,6 @@
       color: var(--muted);
     }
 
-    .badge.ok {
-      background: var(--fertile-soft);
-      color: var(--ovu);
-    }
-
-    .badge.no {
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-
     @media (max-width: 520px) {
       .row {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) auto;
@@ -463,13 +512,13 @@
 
     <section class="panel" id="durasi" role="tabpanel" aria-labelledby="tab-durasi">
       <div class="result">
-        <div class="label">Total darah keluar (dihitung)</div>
+        <div class="label">Total darah keluar (semua hari)</div>
         <div class="big" id="total">0 jam</div>
         <div class="small" id="total-detail"></div>
       </div>
 
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="cardhead">
           <h2>Batas minimal 24 jam</h2>
           <span class="badge" id="win-badge">Belum ada data</span>
         </div>
@@ -487,24 +536,44 @@
       </div>
 
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="cardhead">
           <h2>Catatan jam</h2>
           <span class="badge" id="example-badge">Contoh data</span>
         </div>
+        <div class="daybar" id="daybar" role="tablist" aria-label="Pilih hari"></div>
+        <div id="day-range" class="val"></div>
         <p class="hint">Isi tanggal dan jam pengecekan, berurutan dari yang paling awal. Baris pertama berstatus Ya
-          adalah saat darah pertama kali keluar, dan hitungan dimulai dari sana. Selisih dari baris sebelumnya dihitung
-          hanya jika baris ini berstatus Ya. Jika Tidak, selisihnya tidak dihitung. Pengecekan paling lambat 24 jam
-          setelah darah pertama keluar.</p>
+          adalah saat darah pertama kali keluar, dan hitungan dimulai dari sana. Selisih dari pengecekan sebelumnya
+          dihitung hanya jika baris ini berstatus Ya, termasuk saat pindah ke hari berikutnya. Tiap hari mencakup 24 jam
+          sejak darah pertama keluar, maksimal 15 hari.</p>
         <div class="row head"><span>Waktu</span><span>Ya / Tidak</span><span>Dihitung</span><span
             style="width:36px"></span></div>
         <div class="rows" id="rows"></div>
         <div class="btns">
           <button class="btn primary" id="add">Tambah baris</button>
-          <button class="btn" id="clear">Kosongkan</button>
+          <button class="btn" id="clear">Kosongkan hari ini</button>
+          <button class="btn warn" id="del-day">Hapus hari ini</button>
         </div>
       </div>
-      <p class="note">Jam darah keluar dijumlahkan sejak darah pertama kali keluar. Jika totalnya sudah 24 jam atau
-        lebih, batas minimal terpenuhi. Contoh: total 18 jam berarti belum memenuhi.</p>
+
+      <div class="card">
+        <h2>Rekap per hari</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Hari</th>
+                <th>Rentang</th>
+                <th>Darah keluar</th>
+              </tr>
+            </thead>
+            <tbody id="days-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="note">Batas 24 jam dihitung sejak darah pertama kali keluar. Jam darah keluar dijumlahkan dari semua
+        hari. Jika totalnya sudah 24 jam atau lebih, batas minimal terpenuhi. Contoh: total 18 jam berarti belum
+        memenuhi.</p>
     </section>
 
     <section class="panel" id="kalkulator" role="tabpanel" aria-labelledby="tab-kalkulator" hidden>
@@ -573,22 +642,42 @@
   <script>
     (function () {
       var KEY = "catatan-siklus-v2";
+      var DAYMS = 86400000, MAXDAYS = 15;
       var $ = function (id) { return document.getElementById(id); };
 
       function load() { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } }
       function save() {
-        try { localStorage.setItem(KEY, JSON.stringify({ rows: state.rows, hpht: $("hpht").value, cycle: $("cycle").value, plen: $("plen").value, prev: $("prev").value })); } catch (e) { }
+        try { localStorage.setItem(KEY, JSON.stringify({ days: state.days, hpht: $("hpht").value, cycle: $("cycle").value, plen: $("plen").value, prev: $("prev").value })); } catch (e) { }
       }
 
-      var saved = load();
       function ds(d) { return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+      function toMs(t) { if (!t) return null; var v = new Date(t).getTime(); return isNaN(v) ? null : v; }
+      function toInput(d) { return ds(d) + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
+      function fmt(min) {
+        var h = Math.floor(min / 60), m = Math.round(min % 60);
+        if (h === 0 && m === 0) return "0 jam";
+        if (m === 0) return h + " jam";
+        if (h === 0) return m + " menit";
+        return h + " jam " + m + " menit";
+      }
+      function when(ms) { return new Date(ms).toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+      function fmtShort(ms) { return new Date(ms).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+
+      var saved = load();
       var d0 = new Date(), EX2 = ds(d0), EX1 = ds(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 1));
-      var state = {
-        rows: saved && saved.rows ? saved.rows : [
+      var state = { days: null, active: 0 };
+      if (saved && saved.days && saved.days.length) state.days = saved.days;
+      else if (saved && saved.rows) state.days = [saved.rows].concat(saved.next && saved.next.length ? [saved.next] : []);
+      else if (!saved) state.days = [
+        [
           { t: EX1 + "T10:00", s: "Ya" }, { t: EX1 + "T12:00", s: "Ya" }, { t: EX1 + "T15:00", s: "Ya" }, { t: EX1 + "T18:00", s: "Tidak" },
           { t: EX1 + "T22:00", s: "Ya" }, { t: EX2 + "T04:00", s: "Ya" }, { t: EX2 + "T07:00", s: "Ya" }, { t: EX2 + "T10:00", s: "Tidak" }
+        ],
+        [
+          { t: EX2 + "T14:00", s: "Ya" }, { t: EX2 + "T20:00", s: "Ya" }, { t: EX2 + "T23:00", s: "Tidak" }
         ]
-      };
+      ];
+      if (!state.days || !state.days.length) state.days = [[{ t: "", s: "Ya" }]];
       var isExample = !saved;
 
       /* ---------- Tabs ---------- */
@@ -605,96 +694,179 @@
       window.addEventListener("hashchange", function () { showTab(location.hash.slice(1)); });
       showTab(location.hash.slice(1));
 
-      /* ---------- Durasi ---------- */
-      function toMs(t) { if (!t) return null; var v = new Date(t).getTime(); return isNaN(v) ? null : v; }
-      function toInput(d) { return ds(d) + "T" + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
-      function fmt(min) {
-        var h = Math.floor(min / 60), m = Math.round(min % 60);
-        if (h === 0 && m === 0) return "0 jam";
-        if (m === 0) return h + " jam";
-        if (h === 0) return m + " menit";
-        return h + " jam " + m + " menit";
+      /* ---------- Hitungan ---------- */
+      function flat() {
+        var out = [];
+        state.days.forEach(function (rows, d) { rows.forEach(function (r, i) { out.push({ r: r, d: d, i: i }); }); });
+        return out;
       }
-      function firstYaIndex() { for (var k = 0; k < state.rows.length; k++) if (state.rows[k].s === "Ya") return k; return -1; }
-      function diffFor(i) {
-        var r = state.rows[i];
-        if (r.s !== "Ya" || i <= firstYaIndex()) return 0;
-        var a = toMs(state.rows[i - 1].t), b = toMs(r.t);
-        var st = toMs(state.rows[firstYaIndex()].t);
-        if (a === null || b === null || b < a || (st !== null && b > st + 86400000)) return 0;
-        return Math.round((b - a) / 60000);
+      function offsets() {
+        var o = [], n = 0;
+        state.days.forEach(function (rows) { o.push(n); n += rows.length; });
+        return o;
       }
+      function compute() {
+        var a = flat(), res = { st: null, f: -1, per: [], bad: [], perDay: [], total: 0, last: null };
+        for (var k = 0; k < a.length; k++) {
+          if (a[k].r.s === "Ya" && toMs(a[k].r.t) !== null) { res.f = k; res.st = toMs(a[k].r.t); break; }
+        }
+        if (res.f < 0) { a.forEach(function () { res.per.push(0); }); return res; }
+        var st = res.st, end = st + MAXDAYS * DAYMS, prev = null;
+        a.forEach(function (x, j) {
+          var ms = toMs(x.r.t), m = 0;
+          if (ms !== null) {
+            if (res.last === null || ms > res.last) res.last = ms;
+            if (prev !== null && ms < prev && j > res.f) res.bad[j] = true;
+            else {
+              if (j > res.f && x.r.s === "Ya" && prev !== null && ms <= end) {
+                m = Math.round((ms - prev) / 60000);
+                var p = prev;
+                while (p < ms) {
+                  var d = Math.floor((p - st) / DAYMS), seg = Math.min(ms, st + (d + 1) * DAYMS);
+                  res.perDay[d] = (res.perDay[d] || 0) + (seg - p) / 60000;
+                  p = seg;
+                }
+                res.total += m;
+              }
+              prev = ms;
+            }
+          }
+          res.per[j] = m;
+        });
+        return res;
+      }
+      function limits(d, j, res) {
+        if (res.st === null) return null;
+        if (d === 0 && j <= res.f) return null;
+        return { lo: res.st + d * DAYMS, hi: res.st + (d + 1) * DAYMS };
+      }
+
+      /* ---------- Tampilan ---------- */
+      function touched() { isExample = false; $("example-badge").hidden = true; save(); }
+
+      function renderDays() {
+        var bar = $("daybar"); bar.innerHTML = "";
+        state.days.forEach(function (rows, d) {
+          var b = document.createElement("button");
+          b.className = "daybtn"; b.type = "button"; b.textContent = "Hari " + (d + 1);
+          b.setAttribute("role", "tab"); b.setAttribute("aria-selected", d === state.active ? "true" : "false");
+          b.addEventListener("click", function () { state.active = d; renderDays(); renderRows(); });
+          bar.appendChild(b);
+        });
+        if (state.days.length < MAXDAYS) {
+          var a = document.createElement("button");
+          a.className = "daybtn add"; a.type = "button"; a.textContent = "+ Tambah hari";
+          a.addEventListener("click", function () { state.days.push([]); state.active = state.days.length - 1; touched(); renderDays(); renderRows(); });
+          bar.appendChild(a);
+        }
+        $("del-day").hidden = state.days.length < 2;
+      }
+
       function renderRows() {
         var host = $("rows"); host.innerHTML = "";
-        state.rows.forEach(function (r, i) {
+        var d = state.active, rows = state.days[d];
+        if (!rows.length) {
+          var e = document.createElement("div"); e.className = "empty";
+          e.textContent = "Belum ada catatan di hari ini. Tekan Tambah baris.";
+          host.appendChild(e);
+        }
+        rows.forEach(function (r, i) {
           var row = document.createElement("div"); row.className = "row";
-          var t = document.createElement("input"); t.type = "datetime-local"; t.id = "t" + i; t.value = r.t; t.setAttribute("aria-label", "Jam baris " + (i + 1));
-          var s = document.createElement("select"); s.id = "s" + i; s.setAttribute("aria-label", "Status baris " + (i + 1));
+          var t = document.createElement("input"); t.type = "datetime-local"; t.id = "t" + i; t.value = r.t; t.setAttribute("aria-label", "Waktu hari " + (d + 1) + " baris " + (i + 1));
+          var s = document.createElement("select"); s.id = "s" + i; s.setAttribute("aria-label", "Status hari " + (d + 1) + " baris " + (i + 1));
           ["Ya", "Tidak"].forEach(function (o) { var op = document.createElement("option"); op.value = o; op.textContent = o; if (r.s === o) op.selected = true; s.appendChild(op); });
           if (r.s === "Ya") s.className = "status-ya";
           var v = document.createElement("span"); v.className = "val"; v.id = "v" + i;
-          var d = document.createElement("button"); d.className = "icon-btn"; d.textContent = "✕"; d.setAttribute("aria-label", "Hapus baris " + (i + 1));
+          var x = document.createElement("button"); x.className = "icon-btn"; x.textContent = "✕"; x.setAttribute("aria-label", "Hapus baris " + (i + 1));
           t.addEventListener("input", function () {
             r.t = t.value;
-            var f = firstYaIndex();
-            if (f >= 0 && i > f && t.value) {
-              var st = toMs(state.rows[f].t), v = toMs(t.value);
-              if (st !== null && v !== null && v > st + 86400000) { r.t = toInput(new Date(st + 86400000)); t.value = r.t; }
-              else if (st !== null && v !== null && v < st) { r.t = toInput(new Date(st)); t.value = r.t; }
+            var res = compute(), j = offsets()[d] + i, lim = limits(d, j, res), val = toMs(t.value);
+            if (lim && val !== null) {
+              if (val > lim.hi) { r.t = toInput(new Date(lim.hi)); t.value = r.t; }
+              else if (val < lim.lo) { r.t = toInput(new Date(lim.lo)); t.value = r.t; }
             }
-            touched(); updateVals();
+            touched(); updateAll();
           });
-          s.addEventListener("change", function () { r.s = s.value; s.className = r.s === "Ya" ? "status-ya" : ""; touched(); updateVals(); });
-          d.addEventListener("click", function () { state.rows.splice(i, 1); touched(); renderRows(); });
-          row.appendChild(t); row.appendChild(s); row.appendChild(v); row.appendChild(d);
+          s.addEventListener("change", function () { r.s = s.value; s.className = r.s === "Ya" ? "status-ya" : ""; touched(); updateAll(); });
+          x.addEventListener("click", function () { rows.splice(i, 1); touched(); renderRows(); });
+          row.appendChild(t); row.appendChild(s); row.appendChild(v); row.appendChild(x);
           host.appendChild(row);
         });
-        updateVals();
+        updateAll();
       }
-      function updateVals() {
-        var total = 0;
-        state.rows.forEach(function (r, i) {
-          var m = diffFor(i); total += m;
-          var ti = $("t" + i), f2 = firstYaIndex(), st2 = f2 >= 0 ? toMs(state.rows[f2].t) : null;
-          if (ti) {
-            if (st2 !== null && i > f2) { ti.min = toInput(new Date(st2)); ti.max = toInput(new Date(st2 + 86400000)); }
-            else { ti.min = ""; ti.max = ""; }
-          }
-          var el = $("v" + i); if (!el) return;
-          var pa = i > 0 ? toMs(state.rows[i - 1].t) : null, pb = toMs(r.t);
-          el.textContent = i === firstYaIndex() ? "awal" : i < firstYaIndex() ? "-" : (pa !== null && pb !== null && pb < pa) ? "urutan?" : fmt(m);
+
+      function updateAll() {
+        var res = compute(), offs = offsets(), st = res.st, d = state.active;
+
+        state.days[d].forEach(function (r, i) {
+          var ti = $("t" + i), el = $("v" + i); if (!ti || !el) return;
+          var j = offs[d] + i, lim = limits(d, j, res);
+          ti.min = lim ? toInput(new Date(lim.lo)) : ""; ti.max = lim ? toInput(new Date(lim.hi)) : "";
+          var m = res.per[j] || 0;
+          el.textContent = j === res.f ? "awal" : (res.f >= 0 && j < res.f) ? "-" : res.bad[j] ? "urutan?" : fmt(m);
           el.className = "val" + (m === 0 ? " zero" : "");
         });
-        var h = total / 60;
-        $("total").textContent = (Math.round(h * 10) / 10).toString().replace(".", ",") + " jam";
-        $("total-detail").textContent = total % 60 ? "Sama dengan " + fmt(total) : "";
-        updateWindow();
-      }
-      function when(ms) { return new Date(ms).toLocaleString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
-      function updateWindow() {
-        var first = null, lastYa = null, lastAny = null;
-        state.rows.forEach(function (r) {
-          var ms = toMs(r.t); if (ms === null) return;
-          if (lastAny === null || ms > lastAny) lastAny = ms;
-          if (r.s === "Ya") { if (first === null || ms < first) first = ms; if (lastYa === null || ms > lastYa) lastYa = ms; }
-        });
+
+        $("day-range").textContent = st === null
+          ? "Rentang tiap hari ditentukan setelah ada catatan berstatus Ya."
+          : "Hari ke-" + (d + 1) + ": " + fmtShort(st + d * DAYMS) + " sampai " + fmtShort(st + (d + 1) * DAYMS);
+
+        var lastDay = st === null ? 1 : Math.min(MAXDAYS, Math.max(1, Math.floor(((res.last || st) - st - 1) / DAYMS) + 1));
+        $("total").textContent = (Math.round(res.total / 60 * 10) / 10).toString().replace(".", ",") + " jam";
+        $("total-detail").textContent = st === null ? "" : lastDay + " hari tercatat" + (res.total % 60 ? ", sama dengan " + fmt(res.total) : "");
+
         var b = $("win-badge"), t = $("win-text");
-        $("win-start").textContent = first === null ? "-" : when(first);
-        $("win-end").textContent = first === null ? "-" : when(first + 24 * 3600000);
-        if (first === null) { b.textContent = "Belum ada data"; b.className = "badge"; t.textContent = "Isi catatan berstatus Ya untuk mulai menghitung batas 24 jam."; return; }
-        var tot = 0; state.rows.forEach(function (r, i) { tot += diffFor(i); });
-        var head = "Total darah keluar: " + fmt(tot) + ".";
-        if (tot >= 1440) { b.textContent = "Terpenuhi"; b.className = "badge ok"; t.textContent = head + " Sudah mencapai batas minimal 24 jam."; }
-        else { b.textContent = "Belum 24 jam"; b.className = "badge no"; t.textContent = head + " Kurang " + fmt(1440 - tot) + " dari batas minimal 24 jam, jadi belum memenuhi batas minimal haid."; }
+        $("win-start").textContent = st === null ? "-" : when(st);
+        $("win-end").textContent = st === null ? "-" : when(st + DAYMS);
+        if (st === null) {
+          b.textContent = "Belum ada data"; b.className = "badge";
+          t.textContent = "Isi catatan berstatus Ya untuk mulai menghitung batas 24 jam.";
+        } else if (res.total >= 1440) {
+          b.textContent = "Terpenuhi"; b.className = "badge ok";
+          t.textContent = "Total darah keluar: " + fmt(res.total) + ". Sudah mencapai batas minimal 24 jam.";
+        } else {
+          b.textContent = "Belum 24 jam"; b.className = "badge no";
+          t.textContent = "Total darah keluar: " + fmt(res.total) + ". Kurang " + fmt(1440 - res.total) + " dari batas minimal 24 jam, jadi belum memenuhi batas minimal haid.";
+        }
+
+        var body = $("days-body"); body.innerHTML = "";
+        if (st !== null) {
+          for (var k = 0; k < lastDay; k++) {
+            var tr = document.createElement("tr");
+            tr.innerHTML = "<td>Hari ke-" + (k + 1) + "</td><td>" + fmtShort(st + k * DAYMS) + " - " + fmtShort(st + (k + 1) * DAYMS) + "</td><td>" + fmt(res.perDay[k] || 0) + "</td>";
+            body.appendChild(tr);
+          }
+        }
       }
-      function touched() { isExample = false; $("example-badge").hidden = true; save(); }
+
       $("example-badge").hidden = !isExample;
       $("add").addEventListener("click", function () {
-        var last = state.rows[state.rows.length - 1];
-        state.rows.push({ t: last ? last.t : "", s: "Ya" }); touched(); renderRows();
-        var el = $("t" + (state.rows.length - 1)); if (el) el.focus();
+        var d = state.active, rows = state.days[d], last = rows[rows.length - 1], st = compute().st;
+        var t0 = last ? last.t : (st !== null ? toInput(new Date(st + d * DAYMS)) : "");
+        rows.push({ t: t0, s: "Ya" }); touched(); renderRows();
+        var el = $("t" + (rows.length - 1)); if (el) el.focus();
       });
-      $("clear").addEventListener("click", function () { state.rows = [{ t: "", s: "Ya" }]; touched(); renderRows(); });
+      $("clear").addEventListener("click", function () {
+        state.days[state.active] = state.active === 0 ? [{ t: "", s: "Ya" }] : [];
+        touched(); renderRows();
+      });
+      var armed = false, armTimer = null;
+      $("del-day").addEventListener("click", function () {
+        var btn = $("del-day"), rows = state.days[state.active];
+        var hasData = rows.some(function (r) { return r.t; });
+        if (hasData && !armed) {
+          armed = true; btn.textContent = "Yakin hapus hari ini?";
+          clearTimeout(armTimer);
+          armTimer = setTimeout(function () { armed = false; btn.textContent = "Hapus hari ini"; }, 4000);
+          return;
+        }
+        clearTimeout(armTimer); armed = false; btn.textContent = "Hapus hari ini";
+        state.days.splice(state.active, 1);
+        if (!state.days.length) state.days = [[{ t: "", s: "Ya" }]];
+        state.active = Math.min(state.active, state.days.length - 1);
+        touched(); renderDays(); renderRows();
+      });
+      renderDays();
       renderRows();
 
       /* ---------- Kalkulator ---------- */
@@ -740,12 +912,12 @@
 
         var ovuNo = cycle - 14, fStart = ovuNo - 5, fEnd = ovuNo + 1;
         var bar = $("bar"); bar.innerHTML = "";
-        for (var d = 1; d <= cycle; d++) {
+        for (var dd = 1; dd <= cycle; dd++) {
           var i = document.createElement("i"), cls = [];
-          if (d <= plen) cls.push("p");
-          else if (d === ovuNo) cls.push("o");
-          else if (d >= fStart && d <= fEnd) cls.push("f2");
-          if (d === dayNo) cls.push("t");
+          if (dd <= plen) cls.push("p");
+          else if (dd === ovuNo) cls.push("o");
+          else if (dd >= fStart && dd <= fEnd) cls.push("f2");
+          if (dd === dayNo) cls.push("t");
           i.className = cls.join(" "); bar.appendChild(i);
         }
         $("bar-end").textContent = "Hari " + cycle;
